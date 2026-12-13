@@ -1,0 +1,75 @@
+"use client";
+
+import { useState } from "react";
+import { Star, Sparkles } from "lucide-react";
+import { Product } from "@/data/initialData";
+import { useStore } from "@/context/StoreContext";
+
+const BUTTON_STYLES: Record<Product["accent"], string> = {
+  maroon: "bg-[#3A1215] hover:bg-[#290c0e] text-white",
+  sage: "bg-[#205238] hover:bg-[#173d29] text-white",
+  clitoria: "bg-[#2C4DBF] hover:bg-[#213a94] text-white",
+};
+
+export default function ProductCard({ product }: { product: Product }) {
+  const { addToCart } = useStore();
+  const [showInci, setShowInci] = useState(false);
+
+  return (
+    <div className="bg-white border border-[#E5DDD0] rounded-xl p-4 flex flex-col justify-between transition-all hover:shadow-md">
+      <div>
+        {/* Product Image Container */}
+        <div className="relative aspect-square rounded-lg bg-[#FAF5ED] border border-[#E5DDD0]/60 mb-4 overflow-hidden flex items-center justify-center p-4">
+          <img
+            src={product.image}
+            alt={product.name}
+            className="object-contain h-full w-full"
+            onError={(e) => {
+              (e.currentTarget as HTMLImageElement).src =
+                "https://placehold.co/400x400/FAF5ED/3A1215?text=Aanya+Herbal";
+            }}
+          />
+          <button
+            onClick={() => setShowInci(!showInci)}
+            className="absolute top-2.5 right-2.5 bg-white/90 backdrop-blur border border-[#E5DDD0] text-[11px] font-medium px-2.5 py-1 rounded-full text-[#3A1215] hover:border-[#C59B4B]"
+          >
+            {showInci ? "Close" : "INCI +"}
+          </button>
+        </div>
+
+        {/* Optional Key Ingredients Drawer */}
+        {showInci ? (
+          <div className="mb-3 p-3 rounded-lg bg-[#FAF5ED] border border-[#E5DDD0] text-xs space-y-1">
+            <p className="font-semibold text-[#3A1215] flex items-center gap-1">
+              <Sparkles className="w-3.5 h-3.5 text-[#C59B4B]" /> Key Herbal Actives
+            </p>
+            <p className="text-[#1E1412]/80 leading-relaxed">{product.ingredients.join(" • ")}</p>
+          </div>
+        ) : (
+          <>
+            <h3 className="font-semibold text-sm text-[#1E1412] leading-snug">
+              {product.name} <span className="text-[#1E1412]/60 font-normal">({product.size})</span>
+            </h3>
+            <p className="font-bold text-sm text-[#3A1215] mt-1">
+              Rs. {product.price.toLocaleString()}/-
+            </p>
+            <div className="flex items-center gap-1.5 mt-1.5 text-xs text-[#1E1412]/70">
+              <Star className="w-3.5 h-3.5 fill-[#C59B4B] text-[#C59B4B]" />
+              <span className="font-semibold text-[#1E1412]">{product.rating}</span>
+              <span className="truncate">{product.benefit}</span>
+            </div>
+          </>
+        )}
+      </div>
+
+      <button
+        onClick={() => addToCart(product)}
+        className={`mt-4 w-full py-2.5 px-4 rounded-lg text-xs font-semibold tracking-wide transition-colors ${
+          BUTTON_STYLES[product.accent]
+        }`}
+      >
+        Add to Cart
+      </button>
+    </div>
+  );
+}
