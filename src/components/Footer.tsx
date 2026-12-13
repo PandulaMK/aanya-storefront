@@ -136,7 +136,7 @@ export default function Footer({ onSelectCategory }: FooterProps) {
 
         {/* Bottom Copyright Strip */}
         <div className="mt-10 pt-6 border-t border-[#FAF5ED]/15 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#FAF5ED]/60">
-          <p>© {new Date().getFullYear()} Aanya Herbal Care. All rights reserved.</p>
+          <p>© 2026 Aanya Herbal Care. All rights reserved.</p>
           <p>Islandwide Delivery across Sri Lanka • 99% Natural Formulations</p>
         </div>
       </div>
