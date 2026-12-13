@@ -18,12 +18,14 @@ interface StoreContextType {
   settings: StoreSettings;
   loading: boolean;
   isCartOpen: boolean;
+  toastMessage: string | null;
   setIsCartOpen: (open: boolean) => void;
-  addToCart: (product: Product) => void;
+  addToCart: (product: Product, qty?: number) => void;
   updateCartQty: (productId: string, delta: number) => void;
   placeWhatsAppOrder: (details: { name: string; phone: string; address: string }) => Promise<WhatsAppOrder>;
   fetchAdminOrders: () => Promise<void>;
   addProduct: (product: Omit<Product, "id">) => Promise<void>;
+  updateProduct: (id: string, updates: Partial<Product>) => Promise<void>;
   deleteProduct: (id: string) => Promise<void>;
   updateOrderStatus: (orderId: string, status: WhatsAppOrder["status"]) => Promise<void>;
   updateSettings: (newSettings: StoreSettings) => Promise<void>;
@@ -38,8 +40,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [settings, setSettings] = useState<StoreSettings>(INITIAL_SETTINGS);
   const [loading, setLoading] = useState(true);
   const [isCartOpen, setIsCartOpen] = useState(false);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  // Load live products & settings on startup
   useEffect(() => {
     async function loadStorefrontData() {
       const [{ data: prodData }, { data: setData }] = await Promise.all([
@@ -47,23 +49,44 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         supabase.from("store_settings").select("*").eq("id", 1).single(),
       ]);
 
-      if (prodData && prodData.length > 0) setProducts(prodData as Product[]);
+      if (prodData && prodData.length > 0) {
+        setProducts(prodData as Product[]);
+      }
+
       if (setData) {
         setSettings({
-          whatsappNumber: setData.whatsapp_number,
-          announcementText: setData.announcement_text,
-          promoActive: setData.promo_active,
-          promoTitle: setData.promo_title,
-          promoSubtitle: setData.promo_subtitle,
+          whatsappNumber: setData.whatsapp_number || INITIAL_SETTINGS.whatsappNumber,
+          announcementText: setData.announcement_text || INITIAL_SETTINGS.announcementText,
+          heroImage: setData.hero_image || INITIAL_SETTINGS.heroImage,
+          offers: Array.isArray(setData.offers) ? setData.offers : INITIAL_SETTINGS.offers,
+          storeAddress: setData.store_address || INITIAL_SETTINGS.storeAddress,
+          storeHours: setData.store_hours || INITIAL_SETTINGS.storeHours,
+          mapEmbedUrl: setData.map_embed_url || INITIAL_SETTINGS.mapEmbedUrl,
         });
       }
+
       setLoading(false);
     }
+
     loadStorefrontData();
   }, []);
 
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(null), 2500);
+  };
+
   const fetchAdminOrders = async () => {
-    const { data } = await supabase.from("orders").select("*").order("created_at", { ascending: false });
+    const { data, error } = await supabase
+      .from("orders")
+      .select("*")
+      .order("created_at", { ascending: false });
+
+    if (error) {
+      console.error("Error fetching orders:", error.message);
+      return;
+    }
+
     if (data) {
       setOrders(
         data.map((row) => ({
@@ -86,26 +109,47 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const addToCart = (product: Product) => {
+  const addToCart = (product: Product, qty = 1) => {
     setCart((prev) => {
       const existing = prev.find((i) => i.productId === product.id);
       if (existing) {
-        return prev.map((i) => (i.productId === product.id ? { ...i, qty: i.qty + 1 } : i));
+        return prev.map((i) =>
+          i.productId === product.id ? { ...i, qty: i.qty + qty } : i
+        );
       }
-      return [...prev, { productId: product.id, name: product.name, size: product.size, price: product.price, qty: 1 }];
+      return [
+        ...prev,
+        {
+          productId: product.id,
+          name: product.name,
+          size: product.size,
+          price: product.price,
+          qty,
+        },
+      ];
     });
-    setIsCartOpen(true);
+    showToast(`Added ${qty} × ${product.name} to your bag`);
   };
 
   const updateCartQty = (productId: string, delta: number) => {
     setCart((prev) =>
       prev
-        .map((item) => (item.productId === productId ? { ...item, qty: item.qty + delta } : item))
+        .map((item) =>
+          item.productId === productId ? { ...item, qty: item.qty + delta } : item
+        )
         .filter((item) => item.qty > 0)
     );
   };
 
-  const placeWhatsAppOrder = async ({ name, phone, address }: { name: string; phone: string; address: string }) => {
+  const placeWhatsAppOrder = async ({
+    name,
+    phone,
+    address,
+  }: {
+    name: string;
+    phone: string;
+    address: string;
+  }) => {
     const subtotal = cart.reduce((sum, item) => sum + item.price * item.qty, 0);
     const deliveryFee = subtotal >= 3500 ? 0 : 350;
     const total = subtotal + deliveryFee;
@@ -123,7 +167,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       status: "Pending WhatsApp",
     });
 
-    if (error) console.error("Order insert error:", error.message);
+    if (error) {
+      console.error("Order insert error:", error.message);
+    }
 
     const newOrder: WhatsAppOrder = {
       id: crypto.randomUUID(),
@@ -145,18 +191,53 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   };
 
   const addProduct = async (product: Omit<Product, "id">) => {
-    const { data, error } = await supabase.from("products").insert(product).select().single();
-    if (!error && data) setProducts((prev) => [...prev, data as Product]);
+    const { data, error } = await supabase
+      .from("products")
+      .insert(product)
+      .select()
+      .single();
+
+    if (error) {
+      console.error("Add product error:", error.message);
+      return;
+    }
+
+    if (data) {
+      setProducts((prev) => [...prev, data as Product]);
+    }
+  };
+
+  const updateProduct = async (id: string, updates: Partial<Product>) => {
+    const { error } = await supabase.from("products").update(updates).eq("id", id);
+
+    if (error) {
+      console.error("Update product error:", error.message);
+      return;
+    }
+
+    setProducts((prev) => prev.map((p) => (p.id === id ? { ...p, ...updates } : p)));
   };
 
   const deleteProduct = async (id: string) => {
     const { error } = await supabase.from("products").delete().eq("id", id);
-    if (!error) setProducts((prev) => prev.filter((p) => p.id !== id));
+
+    if (error) {
+      console.error("Delete product error:", error.message);
+      return;
+    }
+
+    setProducts((prev) => prev.filter((p) => p.id !== id));
   };
 
   const updateOrderStatus = async (orderId: string, status: WhatsAppOrder["status"]) => {
     const { error } = await supabase.from("orders").update({ status }).eq("id", orderId);
-    if (!error) setOrders((prev) => prev.map((o) => (o.id === orderId ? { ...o, status } : o)));
+
+    if (error) {
+      console.error("Update order status error:", error.message);
+      return;
+    }
+
+    setOrders((prev) => prev.map((o) => (o.id === orderId ? { ...o, status } : o)));
   };
 
   const updateSettings = async (next: StoreSettings) => {
@@ -165,13 +246,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       .update({
         whatsapp_number: next.whatsappNumber,
         announcement_text: next.announcementText,
-        promo_active: next.promoActive,
-        promo_title: next.promoTitle,
-        promo_subtitle: next.promoSubtitle,
+        hero_image: next.heroImage,
+        offers: next.offers,
+        store_address: next.storeAddress,
+        store_hours: next.storeHours,
+        map_embed_url: next.mapEmbedUrl,
       })
       .eq("id", 1);
 
-    if (!error) setSettings(next);
+    if (error) {
+      console.error("Update settings error:", error.message);
+      return;
+    }
+
+    setSettings(next);
   };
 
   return (
@@ -183,12 +271,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         settings,
         loading,
         isCartOpen,
+        toastMessage,
         setIsCartOpen,
         addToCart,
         updateCartQty,
         placeWhatsAppOrder,
         fetchAdminOrders,
         addProduct,
+        updateProduct,
         deleteProduct,
         updateOrderStatus,
         updateSettings,

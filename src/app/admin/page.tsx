@@ -1,467 +1,298 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import Link from "next/link";
-import { ArrowLeft, CheckCircle2, Loader2, MessageCircle, Plus, RefreshCw, Trash2 } from "lucide-react";
-import { useStore } from "@/context/StoreContext";
-import { Product, StoreSettings, WhatsAppOrder } from "@/data/initialData";
+import React, { createContext, useContext, useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import {
+  INITIAL_PRODUCTS,
+  INITIAL_SETTINGS,
+  OrderItem,
+  Product,
+  StoreSettings,
+  WhatsAppOrder,
+} from "@/data/initialData";
 
-export default function AdminPage() {
-  const {
-    orders,
-    products,
-    settings,
-    fetchAdminOrders,
-    addProduct,
-    deleteProduct,
-    updateOrderStatus,
-    updateSettings,
-  } = useStore();
+interface StoreContextType {
+  products: Product[];
+  cart: OrderItem[];
+  orders: WhatsAppOrder[];
+  settings: StoreSettings;
+  loading: boolean;
+  isCartOpen: boolean;
+  toastMessage: string | null;
+  setIsCartOpen: (open: boolean) => void;
+  addToCart: (product: Product, qty?: number) => void;
+  updateCartQty: (productId: string, delta: number) => void;
+  placeWhatsAppOrder: (details: { name: string; phone: string; address: string }) => Promise<WhatsAppOrder>;
+  fetchAdminOrders: () => Promise<void>;
+  addProduct: (product: Omit<Product, "id">) => Promise<void>;
+  updateProduct: (id: string, updates: Partial<Product>) => Promise<void>;
+  deleteProduct: (id: string) => Promise<void>;
+  updateOrderStatus: (orderId: string, status: WhatsAppOrder["status"]) => Promise<void>;
+  updateSettings: (newSettings: StoreSettings) => Promise<void>;
+}
 
-  // Auth State
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const [checkingSession, setCheckingSession] = useState(true);
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [authError, setAuthError] = useState("");
-  const [signingIn, setSigningIn] = useState(false);
+const StoreContext = createContext<StoreContextType | null>(null);
 
-  // Dashboard Tabs & Feedback
-  const [activeTab, setActiveTab] = useState<"orders" | "products" | "offers">("orders");
-  const [refreshingOrders, setRefreshingOrders] = useState(false);
-  const [savingSettings, setSavingSettings] = useState(false);
-  const [settingsSavedMsg, setSettingsSavedMsg] = useState(false);
+export function StoreProvider({ children }: { children: React.ReactNode }) {
+  const [products, setProducts] = useState<Product[]>(INITIAL_PRODUCTS);
+  const [cart, setCart] = useState<OrderItem[]>([]);
+  const [orders, setOrders] = useState<WhatsAppOrder[]>([]);
+  const [settings, setSettings] = useState<StoreSettings>(INITIAL_SETTINGS);
+  const [loading, setLoading] = useState(true);
+  const [isCartOpen, setIsCartOpen] = useState(false);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  // New Product Form State
-  const [name, setName] = useState("");
-  const [size, setSize] = useState("100ml");
-  const [price, setPrice] = useState("");
-  const [category, setCategory] = useState<"Skincare" | "Haircare">("Skincare");
-  const [accent, setAccent] = useState<Product["accent"]>("maroon");
-  const [benefit, setBenefit] = useState("");
-  const [ingredientsInput, setIngredientsInput] = useState("");
-  const [imageUrl, setImageUrl] = useState("");
-  const [addingProduct, setAddingProduct] = useState(false);
-
-  // Local Draft State for Store Settings & Offers
-  const [draftSettings, setDraftSettings] = useState<StoreSettings>(settings);
-
-  // Sync draft settings once Supabase settings finish loading
+  // Load live products & store settings from Supabase on mount
   useEffect(() => {
-    setDraftSettings(settings);
-  }, [settings]);
+    async function loadStorefrontData() {
+      const [{ data: prodData }, { data: setData }] = await Promise.all([
+        supabase.from("products").select("*").order("created_at", { ascending: true }),
+        supabase.from("store_settings").select("*").eq("id", 1).single(),
+      ]);
 
-  // Check active Supabase session on mount
-  useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      if (session) {
-        setIsAuthenticated(true);
-        fetchAdminOrders();
+      if (prodData && prodData.length > 0) {
+        setProducts(prodData as Product[]);
       }
-      setCheckingSession(false);
-    });
+
+      if (setData) {
+        setSettings({
+          whatsappNumber: setData.whatsapp_number || INITIAL_SETTINGS.whatsappNumber,
+          announcementText: setData.announcement_text || INITIAL_SETTINGS.announcementText,
+          heroImage: setData.hero_image || INITIAL_SETTINGS.heroImage,
+          offers: Array.isArray(setData.offers) ? setData.offers : INITIAL_SETTINGS.offers,
+          storeAddress: setData.store_address || INITIAL_SETTINGS.storeAddress,
+          storeHours: setData.store_hours || INITIAL_SETTINGS.storeHours,
+          mapEmbedUrl: setData.map_embed_url || INITIAL_SETTINGS.mapEmbedUrl,
+        });
+      }
+
+      setLoading(false);
+    }
+
+    loadStorefrontData();
   }, []);
 
-  const handleLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setAuthError("");
-    setSigningIn(true);
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(null), 2500);
+  };
 
-    const { error } = await supabase.auth.signInWithPassword({
-      email: email.trim(),
-      password,
+  const fetchAdminOrders = async () => {
+    const { data, error } = await supabase
+      .from("orders")
+      .select("*")
+      .order("created_at", { ascending: false });
+
+    if (error) {
+      console.error("Error fetching orders:", error.message);
+      return;
+    }
+
+    if (data) {
+      setOrders(
+        data.map((row) => ({
+          id: row.id,
+          orderCode: row.order_code,
+          customerName: row.customer_name,
+          customerPhone: row.customer_phone,
+          deliveryAddress: row.delivery_address,
+          items: row.items,
+          subtotal: row.subtotal,
+          deliveryFee: row.delivery_fee,
+          total: row.total,
+          status: row.status,
+          createdAt: new Date(row.created_at).toLocaleString("en-LK", {
+            dateStyle: "medium",
+            timeStyle: "short",
+          }),
+        }))
+      );
+    }
+  };
+
+  // Adds chosen quantity silently without popping open the cart drawer
+  const addToCart = (product: Product, qty = 1) => {
+    setCart((prev) => {
+      const existing = prev.find((i) => i.productId === product.id);
+      if (existing) {
+        return prev.map((i) =>
+          i.productId === product.id ? { ...i, qty: i.qty + qty } : i
+        );
+      }
+      return [
+        ...prev,
+        {
+          productId: product.id,
+          name: product.name,
+          size: product.size,
+          price: product.price,
+          qty,
+        },
+      ];
+    });
+    showToast(`Added ${qty} × ${product.name} to your bag`);
+  };
+
+  const updateCartQty = (productId: string, delta: number) => {
+    setCart((prev) =>
+      prev
+        .map((item) =>
+          item.productId === productId ? { ...item, qty: item.qty + delta } : item
+        )
+        .filter((item) => item.qty > 0)
+    );
+  };
+
+  const placeWhatsAppOrder = async ({
+    name,
+    phone,
+    address,
+  }: {
+    name: string;
+    phone: string;
+    address: string;
+  }) => {
+    const subtotal = cart.reduce((sum, item) => sum + item.price * item.qty, 0);
+    const deliveryFee = subtotal >= 3500 ? 0 : 350;
+    const total = subtotal + deliveryFee;
+    const orderCode = `AA-${Math.floor(1000 + Math.random() * 9000)}`;
+
+    const { error } = await supabase.from("orders").insert({
+      order_code: orderCode,
+      customer_name: name,
+      customer_phone: phone,
+      delivery_address: address,
+      items: cart,
+      subtotal,
+      delivery_fee: deliveryFee,
+      total,
+      status: "Pending WhatsApp",
     });
 
     if (error) {
-      setAuthError(error.message);
-    } else {
-      setIsAuthenticated(true);
-      await fetchAdminOrders();
+      console.error("Order insert error:", error.message);
     }
-    setSigningIn(false);
+
+    const newOrder: WhatsAppOrder = {
+      id: crypto.randomUUID(),
+      orderCode,
+      customerName: name,
+      customerPhone: phone,
+      deliveryAddress: address,
+      items: [...cart],
+      subtotal,
+      deliveryFee,
+      total,
+      status: "Pending WhatsApp",
+      createdAt: "Just now",
+    };
+
+    setCart([]);
+    setIsCartOpen(false);
+    return newOrder;
   };
 
-  const handleSignOut = async () => {
-    await supabase.auth.signOut();
-    setIsAuthenticated(false);
-    setEmail("");
-    setPassword("");
+  const addProduct = async (product: Omit<Product, "id">) => {
+    const { data, error } = await supabase
+      .from("products")
+      .insert(product)
+      .select()
+      .single();
+
+    if (error) {
+      console.error("Add product error:", error.message);
+      return;
+    }
+
+    if (data) {
+      setProducts((prev) => [...prev, data as Product]);
+    }
   };
 
-  const handleRefreshOrders = async () => {
-    setRefreshingOrders(true);
-    await fetchAdminOrders();
-    setRefreshingOrders(false);
+  const updateProduct = async (id: string, updates: Partial<Product>) => {
+    const { error } = await supabase.from("products").update(updates).eq("id", id);
+
+    if (error) {
+      console.error("Update product error:", error.message);
+      return;
+    }
+
+    setProducts((prev) => prev.map((p) => (p.id === id ? { ...p, ...updates } : p)));
   };
 
-  const handleCreateProduct = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setAddingProduct(true);
+  const deleteProduct = async (id: string) => {
+    const { error } = await supabase.from("products").delete().eq("id", id);
 
-    const parsedIngredients = ingredientsInput
-      .split(",")
-      .map((item) => item.trim())
-      .filter(Boolean);
+    if (error) {
+      console.error("Delete product error:", error.message);
+      return;
+    }
 
-    await addProduct({
-      name: name.trim(),
-      size: size.trim(),
-      price: Number(price),
-      category,
-      accent,
-      rating: "5.0",
-      benefit: benefit.trim() || "99% Natural Herbal Care",
-      ingredients: parsedIngredients.length > 0 ? parsedIngredients : ["Ayurvedic Herbal Extracts"],
-      bestseller: true,
-      image: imageUrl.trim() || "/products/placeholder.jpg",
-    });
-
-    setName("");
-    setPrice("");
-    setBenefit("");
-    setIngredientsInput("");
-    setImageUrl("");
-    setAddingProduct(false);
+    setProducts((prev) => prev.filter((p) => p.id !== id));
   };
 
-  const handleSaveSettings = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSavingSettings(true);
-    setSettingsSavedMsg(false);
-    await updateSettings(draftSettings);
-    setSavingSettings(false);
-    setSettingsSavedMsg(true);
-    setTimeout(() => setSettingsSavedMsg(false), 3000);
+  const updateOrderStatus = async (orderId: string, status: WhatsAppOrder["status"]) => {
+    const { error } = await supabase.from("orders").update({ status }).eq("id", orderId);
+
+    if (error) {
+      console.error("Update order status error:", error.message);
+      return;
+    }
+
+    setOrders((prev) => prev.map((o) => (o.id === orderId ? { ...o, status } : o)));
   };
 
-  if (checkingSession) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-[#FAF5ED] text-[#3A1215]">
-        <Loader2 className="w-6 h-6 animate-spin" />
-      </div>
-    );
-  }
+  const updateSettings = async (next: StoreSettings) => {
+    const { error } = await supabase
+      .from("store_settings")
+      .update({
+        whatsapp_number: next.whatsappNumber,
+        announcement_text: next.announcementText,
+        hero_image: next.heroImage,
+        offers: next.offers,
+        store_address: next.storeAddress,
+        store_hours: next.storeHours,
+        map_embed_url: next.mapEmbedUrl,
+      })
+      .eq("id", 1);
 
-  if (!isAuthenticated) {
-    return (
-      <div className="min-h-screen flex items-center justify-center px-4 bg-[#FAF5ED]">
-        <form
-          onSubmit={handleLogin}
-          className="w-full max-w-sm bg-white border border-[#E5DDD0] rounded-2xl p-8 space-y-4 shadow-sm"
-        >
-          <div className="text-center">
-            <span className="font-serif text-3xl text-[#C59B4B] font-semibold lowercase">aanya</span>
-            <h1 className="font-serif text-xl font-semibold text-[#3A1215] mt-1">Admin Portal</h1>
-            <p className="text-xs text-[#1E1412]/60 mt-1">Sign in with your Supabase Admin account</p>
-          </div>
+    if (error) {
+      console.error("Update settings error:", error.message);
+      return;
+    }
 
-          {authError && (
-            <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">
-              {authError}
-            </div>
-          )}
-
-          <input
-            type="email"
-            required
-            placeholder="Admin Email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            className="w-full border border-[#E5DDD0] rounded-lg px-3.5 py-2.5 text-sm focus:outline-none focus:border-[#C59B4B]"
-          />
-          <input
-            type="password"
-            required
-            placeholder="Password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            className="w-full border border-[#E5DDD0] rounded-lg px-3.5 py-2.5 text-sm focus:outline-none focus:border-[#C59B4B]"
-          />
-          <button
-            type="submit"
-            disabled={signingIn}
-            className="w-full py-2.5 rounded-lg bg-[#3A1215] text-white text-sm font-semibold hover:bg-[#290c0e] disabled:opacity-60 flex items-center justify-center gap-2"
-          >
-            {signingIn && <Loader2 className="w-4 h-4 animate-spin" />}
-            {signingIn ? "Signing In..." : "Sign In"}
-          </button>
-          <Link href="/" className="block text-center text-xs text-[#1E1412]/60 hover:text-[#3A1215]">
-            ← Back to Storefront
-          </Link>
-        </form>
-      </div>
-    );
-  }
+    setSettings(next);
+  };
 
   return (
-    <div className="min-h-screen bg-[#FAF5ED]">
-      <header className="bg-[#3A1215] text-[#FAF5ED] px-4 sm:px-6 py-4 flex items-center justify-between">
-        <div className="flex items-center gap-4">
-          <Link href="/" className="text-xs flex items-center gap-1 text-[#C59B4B] hover:underline">
-            <ArrowLeft className="w-3.5 h-3.5" /> Storefront
-          </Link>
-          <h1 className="font-serif text-lg sm:text-xl font-semibold">Aanya Admin Dashboard</h1>
-        </div>
-        <button onClick={handleSignOut} className="text-xs text-[#FAF5ED]/80 hover:text-white">
-          Sign Out
-        </button>
-      </header>
-
-      <div className="max-w-6xl mx-auto p-4 sm:p-6">
-        {/* Tabs & Refresh Button */}
-        <div className="flex flex-wrap items-center justify-between gap-3 mb-6 border-b border-[#E5DDD0] pb-3">
-          <div className="flex gap-2">
-            {(["orders", "products", "offers"] as const).map((tab) => (
-              <button
-                key={tab}
-                onClick={() => setActiveTab(tab)}
-                className={`px-4 py-2 rounded-lg text-xs font-semibold uppercase tracking-wider transition-colors ${
-                  activeTab === tab
-                    ? "bg-[#3A1215] text-white"
-                    : "bg-white text-[#1E1412] border border-[#E5DDD0] hover:border-[#C59B4B]"
-                }`}
-              >
-                {tab === "orders" ? `Orders (${orders.length})` : tab}
-              </button>
-            ))}
-          </div>
-
-          {activeTab === "orders" && (
-            <button
-              onClick={handleRefreshOrders}
-              disabled={refreshingOrders}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white border border-[#E5DDD0] text-xs font-semibold text-[#3A1215] hover:border-[#C59B4B]"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${refreshingOrders ? "animate-spin" : ""}`} />
-              Refresh Orders
-            </button>
-          )}
-        </div>
-
-        {/* ORDERS TAB */}
-        {activeTab === "orders" && (
-          <div className="space-y-4">
-            {orders.length === 0 ? (
-              <div className="bg-white p-10 rounded-xl border border-[#E5DDD0] text-center text-sm text-[#1E1412]/60">
-                No WhatsApp orders recorded yet. Place a test order from the storefront bag to see it appear here.
-              </div>
-            ) : (
-              orders.map((order) => (
-                <div
-                  key={order.id}
-                  className="bg-white p-5 rounded-xl border border-[#E5DDD0] flex flex-col md:flex-row md:items-center justify-between gap-4"
-                >
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      <span className="font-bold text-sm text-[#3A1215]">{order.orderCode}</span>
-                      <span className="text-xs text-[#1E1412]/60">{order.createdAt}</span>
-                    </div>
-                    <p className="text-sm font-semibold">
-                      {order.customerName} • <span className="font-normal">{order.customerPhone}</span>
-                    </p>
-                    <p className="text-xs text-[#1E1412]/70">{order.deliveryAddress}</p>
-                    <p className="text-xs text-[#3A1215] pt-1">
-                      {order.items.map((i) => `${i.name} (${i.size}) x${i.qty}`).join(", ")} —{" "}
-                      <strong>Rs. {order.total.toLocaleString()}/-</strong>
-                    </p>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <select
-                      value={order.status}
-                      onChange={(e) => updateOrderStatus(order.id, e.target.value as WhatsAppOrder["status"])}
-                      className="text-xs border border-[#E5DDD0] rounded-lg px-3 py-2 bg-[#FAF5ED]"
-                    >
-                      <option value="Pending WhatsApp">Pending WhatsApp</option>
-                      <option value="Confirmed">Confirmed</option>
-                      <option value="Dispatched">Dispatched</option>
-                      <option value="Delivered">Delivered</option>
-                    </select>
-                    <a
-                      href={`https://wa.me/${order.customerPhone.replace(/\D/g, "")}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#205238] hover:bg-[#173d29] text-white text-xs font-semibold"
-                    >
-                      <MessageCircle className="w-3.5 h-3.5" /> Chat
-                    </a>
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-        )}
-
-        {/* PRODUCTS TAB */}
-        {activeTab === "products" && (
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <form
-              onSubmit={handleCreateProduct}
-              className="bg-white p-5 rounded-xl border border-[#E5DDD0] space-y-3 h-fit"
-            >
-              <h2 className="font-serif text-lg font-semibold text-[#3A1215]">Add New Product</h2>
-              <input
-                required
-                placeholder="Product Name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                className="w-full border border-[#E5DDD0] rounded-lg px-3 py-2 text-sm"
-              />
-              <div className="grid grid-cols-2 gap-2">
-                <input
-                  required
-                  placeholder="Size (e.g. 100ml)"
-                  value={size}
-                  onChange={(e) => setSize(e.target.value)}
-                  className="border border-[#E5DDD0] rounded-lg px-3 py-2 text-sm"
-                />
-                <input
-                  required
-                  type="number"
-                  placeholder="Price (Rs.)"
-                  value={price}
-                  onChange={(e) => setPrice(e.target.value)}
-                  className="border border-[#E5DDD0] rounded-lg px-3 py-2 text-sm"
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <select
-                  value={category}
-                  onChange={(e) => setCategory(e.target.value as "Skincare" | "Haircare")}
-                  className="border border-[#E5DDD0] rounded-lg px-3 py-2 text-sm"
-                >
-                  <option value="Skincare">Skincare</option>
-                  <option value="Haircare">Haircare</option>
-                </select>
-                <select
-                  value={accent}
-                  onChange={(e) => setAccent(e.target.value as Product["accent"])}
-                  className="border border-[#E5DDD0] rounded-lg px-3 py-2 text-sm"
-                >
-                  <option value="maroon">Maroon Button</option>
-                  <option value="sage">Forest Sage Button</option>
-                  <option value="clitoria">Clitoria Blue Button</option>
-                </select>
-              </div>
-              <input
-                placeholder="Short Benefit Tagline"
-                value={benefit}
-                onChange={(e) => setBenefit(e.target.value)}
-                className="w-full border border-[#E5DDD0] rounded-lg px-3 py-2 text-sm"
-              />
-              <input
-                placeholder="Key Ingredients (comma separated)"
-                value={ingredientsInput}
-                onChange={(e) => setIngredientsInput(e.target.value)}
-                className="w-full border border-[#E5DDD0] rounded-lg px-3 py-2 text-sm"
-              />
-              <input
-                placeholder="Image URL (e.g. /products/item.jpg)"
-                value={imageUrl}
-                onChange={(e) => setImageUrl(e.target.value)}
-                className="w-full border border-[#E5DDD0] rounded-lg px-3 py-2 text-sm"
-              />
-              <button
-                type="submit"
-                disabled={addingProduct}
-                className="w-full py-2.5 rounded-lg bg-[#3A1215] hover:bg-[#290c0e] text-white text-xs font-semibold flex items-center justify-center gap-1.5 disabled:opacity-60"
-              >
-                {addingProduct ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
-                {addingProduct ? "Saving..." : "Add to Storefront"}
-              </button>
-            </form>
-
-            <div className="lg:col-span-2 space-y-3">
-              {products.map((p) => (
-                <div
-                  key={p.id}
-                  className="bg-white p-4 rounded-xl border border-[#E5DDD0] flex items-center justify-between"
-                >
-                  <div>
-                    <p className="text-sm font-semibold">
-                      {p.name} ({p.size})
-                    </p>
-                    <p className="text-xs text-[#1E1412]/60">
-                      {p.category} • Rs. {p.price.toLocaleString()}/- • {p.benefit}
-                    </p>
-                  </div>
-                  <button
-                    onClick={() => deleteProduct(p.id)}
-                    className="p-2 text-red-600 hover:bg-red-50 rounded-lg"
-                    aria-label="Delete product"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* OFFERS & SETTINGS TAB */}
-        {activeTab === "offers" && (
-          <form
-            onSubmit={handleSaveSettings}
-            className="max-w-xl bg-white p-6 rounded-xl border border-[#E5DDD0] space-y-4"
-          >
-            <h2 className="font-serif text-lg font-semibold text-[#3A1215]">Storefront Offers & WhatsApp Number</h2>
-            <div>
-              <label className="block text-xs font-semibold mb-1">Business WhatsApp Number (Country code, no +)</label>
-              <input
-                required
-                value={draftSettings.whatsappNumber}
-                onChange={(e) => setDraftSettings({ ...draftSettings, whatsappNumber: e.target.value })}
-                className="w-full border border-[#E5DDD0] rounded-lg px-3 py-2 text-sm"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold mb-1">Top Announcement Bar</label>
-              <input
-                required
-                value={draftSettings.announcementText}
-                onChange={(e) => setDraftSettings({ ...draftSettings, announcementText: e.target.value })}
-                className="w-full border border-[#E5DDD0] rounded-lg px-3 py-2 text-sm"
-              />
-            </div>
-            <label className="flex items-center gap-2 text-sm font-medium pt-2">
-              <input
-                type="checkbox"
-                checked={draftSettings.promoActive}
-                onChange={(e) => setDraftSettings({ ...draftSettings, promoActive: e.target.checked })}
-              />
-              Show Promotional Offer Banner on Homepage
-            </label>
-            <input
-              placeholder="Offer Title"
-              value={draftSettings.promoTitle}
-              onChange={(e) => setDraftSettings({ ...draftSettings, promoTitle: e.target.value })}
-              className="w-full border border-[#E5DDD0] rounded-lg px-3 py-2 text-sm"
-            />
-            <input
-              placeholder="Offer Subtitle"
-              value={draftSettings.promoSubtitle}
-              onChange={(e) => setDraftSettings({ ...draftSettings, promoSubtitle: e.target.value })}
-              className="w-full border border-[#E5DDD0] rounded-lg px-3 py-2 text-sm"
-            />
-
-            <div className="flex items-center gap-3 pt-2">
-              <button
-                type="submit"
-                disabled={savingSettings}
-                className="px-5 py-2.5 rounded-lg bg-[#3A1215] hover:bg-[#290c0e] text-white text-xs font-semibold disabled:opacity-60"
-              >
-                {savingSettings ? "Saving Changes..." : "Save Store Settings"}
-              </button>
-              {settingsSavedMsg && (
-                <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#205238]">
-                  <CheckCircle2 className="w-4 h-4" /> Saved to database
-                </span>
-              )}
-            </div>
-          </form>
-        )}
-      </div>
-    </div>
+    <StoreContext.Provider
+      value={{
+        products,
+        cart,
+        orders,
+        settings,
+        loading,
+        isCartOpen,
+        toastMessage,
+        setIsCartOpen,
+        addToCart,
+        updateCartQty,
+        placeWhatsAppOrder,
+        fetchAdminOrders,
+        addProduct,
+        updateProduct,
+        deleteProduct,
+        updateOrderStatus,
+        updateSettings,
+      }}
+    >
+      {children}
+    </StoreContext.Provider>
   );
 }
+
+export const useStore = () => {
+  const ctx = useContext(StoreContext);
+  if (!ctx) throw new Error("useStore must be used inside StoreProvider");
+  return ctx;
+};

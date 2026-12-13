@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Star, Sparkles } from "lucide-react";
+import { Star, Sparkles, Minus, Plus, Check } from "lucide-react";
 import { Product } from "@/data/initialData";
 import { useStore } from "@/context/StoreContext";
 
@@ -14,11 +14,18 @@ const BUTTON_STYLES: Record<Product["accent"], string> = {
 export default function ProductCard({ product }: { product: Product }) {
   const { addToCart } = useStore();
   const [showInci, setShowInci] = useState(false);
+  const [selectingQty, setSelectingQty] = useState(false);
+  const [qty, setQty] = useState(1);
+
+  const handleConfirmAdd = () => {
+    addToCart(product, qty);
+    setSelectingQty(false);
+    setQty(1);
+  };
 
   return (
     <div className="bg-white border border-[#E5DDD0] rounded-xl p-4 flex flex-col justify-between transition-all hover:shadow-md">
       <div>
-        {/* Product Image Container */}
         <div className="relative aspect-square rounded-lg bg-[#FAF5ED] border border-[#E5DDD0]/60 mb-4 overflow-hidden flex items-center justify-center p-4">
           <img
             src={product.image}
@@ -37,7 +44,6 @@ export default function ProductCard({ product }: { product: Product }) {
           </button>
         </div>
 
-        {/* Optional Key Ingredients Drawer */}
         {showInci ? (
           <div className="mb-3 p-3 rounded-lg bg-[#FAF5ED] border border-[#E5DDD0] text-xs space-y-1">
             <p className="font-semibold text-[#3A1215] flex items-center gap-1">
@@ -62,14 +68,51 @@ export default function ProductCard({ product }: { product: Product }) {
         )}
       </div>
 
-      <button
-        onClick={() => addToCart(product)}
-        className={`mt-4 w-full py-2.5 px-4 rounded-lg text-xs font-semibold tracking-wide transition-colors ${
-          BUTTON_STYLES[product.accent]
-        }`}
-      >
-        Add to Cart
-      </button>
+      {/* Inline Quantity Selector or Add to Cart Button */}
+      <div className="mt-4">
+        {selectingQty ? (
+          <div className="flex items-center gap-2">
+            <div className="flex items-center justify-between border border-[#E5DDD0] bg-[#FAF5ED] rounded-lg px-2.5 py-2 flex-1">
+              <button
+                type="button"
+                onClick={() => setQty((q) => Math.max(1, q - 1))}
+                className="p-0.5 text-[#3A1215] hover:opacity-70"
+                aria-label="Decrease quantity"
+              >
+                <Minus className="w-3.5 h-3.5" />
+              </button>
+              <span className="text-xs font-bold text-[#1E1412]">{qty}</span>
+              <button
+                type="button"
+                onClick={() => setQty((q) => q + 1)}
+                className="p-0.5 text-[#3A1215] hover:opacity-70"
+                aria-label="Increase quantity"
+              >
+                <Plus className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={handleConfirmAdd}
+              className={`py-2 px-3.5 rounded-lg text-xs font-semibold flex items-center gap-1 transition-colors ${
+                BUTTON_STYLES[product.accent]
+              }`}
+            >
+              <Check className="w-3.5 h-3.5" /> Add
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setSelectingQty(true)}
+            className={`w-full py-2.5 px-4 rounded-lg text-xs font-semibold tracking-wide transition-colors ${
+              BUTTON_STYLES[product.accent]
+            }`}
+          >
+            Add to Cart
+          </button>
+        )}
+      </div>
     </div>
   );
 }

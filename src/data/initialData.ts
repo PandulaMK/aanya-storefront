@@ -34,12 +34,21 @@ export interface WhatsAppOrder {
   createdAt: string;
 }
 
+export interface PromoOffer {
+  id: string;
+  title: string;
+  subtitle: string;
+  active: boolean;
+}
+
 export interface StoreSettings {
-  whatsappNumber: string; // e.g., "94771234567" (no + sign)
+  whatsappNumber: string;
   announcementText: string;
-  promoActive: boolean;
-  promoTitle: string;
-  promoSubtitle: string;
+  heroImage: string;
+  offers: PromoOffer[];
+  storeAddress: string;
+  storeHours: string;
+  mapEmbedUrl: string;
 }
 
 export const INITIAL_PRODUCTS: Product[] = [
@@ -52,7 +61,7 @@ export const INITIAL_PRODUCTS: Product[] = [
     accent: "clitoria",
     rating: "4.9",
     benefit: "Brightens & Cleanses skin",
-    ingredients: ["Clitoria Ternatea (Butterfly Pea) Extract", "Aloe Barbadensis", "Licorice Root", "Gentle Plant Cleansers"],
+    ingredients: ["Clitoria Ternatea Extract", "Aloe Barbadensis", "Licorice Root"],
     bestseller: true,
     image: "/products/clitoria-facewash.jpg",
   },
@@ -65,7 +74,7 @@ export const INITIAL_PRODUCTS: Product[] = [
     accent: "maroon",
     rating: "5.0",
     benefit: "Nature's secret for strong hair",
-    ingredients: ["Virgin Coconut Oil", "Bhringraj", "Gotukola", "Hibiscus Flower", "Amla Extract"],
+    ingredients: ["Virgin Coconut Oil", "Bhringraj", "Gotukola", "Hibiscus Flower"],
     bestseller: true,
     image: "/products/herbal-hair-oil.jpg",
   },
@@ -78,7 +87,7 @@ export const INITIAL_PRODUCTS: Product[] = [
     accent: "sage",
     rating: "4.8",
     benefit: "For Shining & Soft hair",
-    ingredients: ["Psidium Guajava (Guava) Leaf Extract", "Fenugreek Seed Infusion", "Curry Leaf", "Mild Coco-Glucoside"],
+    ingredients: ["Guava Leaf Extract", "Fenugreek Seed Infusion", "Curry Leaf"],
     bestseller: true,
     image: "/products/guava-shampoo.jpg",
   },
@@ -91,7 +100,7 @@ export const INITIAL_PRODUCTS: Product[] = [
     accent: "maroon",
     rating: "4.9",
     benefit: "99% Natural Herbal Care",
-    ingredients: ["Sandalwood Powder", "Venivelgeta", "Wild Turmeric (Kasturi Manjal)", "Cold-Pressed Coconut Oil"],
+    ingredients: ["Sandalwood Powder", "Venivelgeta", "Wild Turmeric", "Coconut Oil"],
     bestseller: true,
     image: "/products/herbal-soap.jpg",
   },
@@ -100,7 +109,17 @@ export const INITIAL_PRODUCTS: Product[] = [
 export const INITIAL_SETTINGS: StoreSettings = {
   whatsappNumber: "94770000000",
   announcementText: "Free Shipping on Orders Over Rs. 3,500 | 100% Ayurvedic & Herbal Care",
-  promoActive: true,
-  promoTitle: "Herbal Ritual Bundle Offer",
-  promoSubtitle: "Order any 3 Aanya essentials via WhatsApp & get free islandwide delivery.",
+  heroImage: "/hero-products.jpg",
+  offers: [
+    {
+      id: "1",
+      title: "Herbal Ritual Bundle Offer",
+      subtitle: "Order any 3 Aanya essentials via WhatsApp & get free islandwide delivery.",
+      active: true,
+    },
+  ],
+  storeAddress: "No. 42, Peradeniya Road, Kandy, Sri Lanka",
+  storeHours: "Mon – Sat: 9:00 AM – 6:30 PM",
+  mapEmbedUrl: "https://www.google.com/maps?q=Kandy,Sri+Lanka&output=embed",
+  
 };
