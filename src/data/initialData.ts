@@ -47,6 +47,7 @@ export interface StoreSettings {
   whatsappNumber: string;
   announcementText: string;
   heroImage: string;
+  logoUrl: string;
   offers: PromoOffer[];
   storeAddress: string;
   storeHours: string;
@@ -123,5 +124,6 @@ export const INITIAL_SETTINGS: StoreSettings = {
   storeAddress: "No. 42, Peradeniya Road, Kandy, Sri Lanka",
   storeHours: "Mon – Sat: 9:00 AM – 6:30 PM",
   mapEmbedUrl: "https://www.google.com/maps?q=Kandy,Sri+Lanka&output=embed",
+  logoUrl: "",
   
 };

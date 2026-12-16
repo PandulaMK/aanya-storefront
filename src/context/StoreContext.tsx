@@ -47,6 +47,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const [{ data: prodData }, { data: setData }] = await Promise.all([
         supabase.from("products").select("*").order("created_at", { ascending: true }),
         supabase.from("store_settings").select("*").eq("id", 1).single(),
+        
       ]);
 
       if (prodData && prodData.length > 0) {
@@ -62,6 +63,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           storeAddress: setData.store_address || INITIAL_SETTINGS.storeAddress,
           storeHours: setData.store_hours || INITIAL_SETTINGS.storeHours,
           mapEmbedUrl: setData.map_embed_url || INITIAL_SETTINGS.mapEmbedUrl,
+          logoUrl: setData.logo_url || INITIAL_SETTINGS.logoUrl,
         });
       }
 
@@ -251,6 +253,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         store_address: next.storeAddress,
         store_hours: next.storeHours,
         map_embed_url: next.mapEmbedUrl,
+        logo_url: next.logoUrl,
       })
       .eq("id", 1);
 

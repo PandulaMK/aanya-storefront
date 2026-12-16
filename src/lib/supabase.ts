@@ -5,7 +5,10 @@ const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
 
 export const supabase = createClient(supabaseUrl, supabaseAnonKey);
 
-export async function uploadStoreImage(file: File, folder: "products" | "hero"): Promise<string | null> {
+export async function uploadStoreImage(
+  file: File,
+  folder: "products" | "hero" | "branding"
+): Promise<string | null> {
   const ext = file.name.split(".").pop();
   const filePath = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${ext}`;
 

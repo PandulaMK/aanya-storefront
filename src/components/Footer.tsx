@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { Clock, ExternalLink, Mail, MapPin, MessageCircle, Phone } from "lucide-react";
 import { useStore } from "@/context/StoreContext";
 
@@ -28,17 +27,27 @@ export default function Footer({ onSelectCategory }: FooterProps) {
           {/* Column 1: Brand Identity & Story (4 cols) */}
           <div className="lg:col-span-4 space-y-4">
             <div className="flex items-center gap-2.5">
-              <span className="w-9 h-9 rounded-full border border-[#C59B4B] flex items-center justify-center text-[#C59B4B] font-serif text-lg">
-                ✿
-              </span>
-              <span className="font-serif text-3xl tracking-tight text-[#C59B4B] font-semibold lowercase">
-                aanya
-              </span>
+              {settings.logoUrl ? (
+                <img
+                  src={settings.logoUrl}
+                  alt="Aanya Herbal Care"
+                  className="h-11 w-auto object-contain"
+                />
+              ) : (
+                <>
+                  <span className="w-9 h-9 rounded-full border border-[#C59B4B] flex items-center justify-center text-[#C59B4B] font-serif text-lg">
+                    ✿
+                  </span>
+                  <span className="font-serif text-3xl tracking-tight text-[#C59B4B] font-semibold lowercase">
+                    aanya
+                  </span>
+                </>
+              )}
             </div>
             <p className="text-xs sm:text-sm text-[#FAF5ED]/80 leading-relaxed max-w-sm">
               Nature’s luxury for your skin and hair. Crafted in Sri Lanka with 99% natural herbal and Ayurvedic botanicals—free from harsh chemicals.
             </p>
-            <div className="pt-2 flex flex-wrap gap-3">
+            <div className="pt-2">
               <a
                 href={whatsappLink}
                 target="_blank"
@@ -48,12 +57,6 @@ export default function Footer({ onSelectCategory }: FooterProps) {
                 <MessageCircle className="w-4 h-4" />
                 Chat on WhatsApp
               </a>
-              <Link
-                href="/admin"
-                className="inline-flex items-center px-3.5 py-2 rounded-lg border border-[#C59B4B]/40 text-[#C59B4B] hover:bg-[#C59B4B]/10 text-xs font-medium transition-colors"
-              >
-                Admin Portal
-              </Link>
             </div>
           </div>
 

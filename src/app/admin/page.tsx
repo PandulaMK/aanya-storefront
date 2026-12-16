@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -17,6 +18,8 @@ import { useStore } from "@/context/StoreContext";
 import { Product, PromoOffer, StoreSettings, WhatsAppOrder } from "@/data/initialData";
 import { supabase, uploadStoreImage } from "@/lib/supabase";
 
+const ADMIN_EMAIL = (process.env.NEXT_PUBLIC_ADMIN_EMAIL || "").toLowerCase();
+
 function formatWhatsAppPhone(raw: string): string {
   const digits = raw.replace(/\D/g, "");
   if (digits.startsWith("0")) return `94${digits.slice(1)}`;
@@ -24,6 +27,7 @@ function formatWhatsAppPhone(raw: string): string {
 }
 
 export default function AdminPage() {
+  const router = useRouter();
   const {
     orders,
     products,
@@ -38,10 +42,6 @@ export default function AdminPage() {
 
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [checkingSession, setCheckingSession] = useState(true);
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [authError, setAuthError] = useState("");
-  const [signingIn, setSigningIn] = useState(false);
 
   const [activeTab, setActiveTab] = useState<"orders" | "products" | "offers">("orders");
   const [orderFilter, setOrderFilter] = useState<"All" | WhatsAppOrder["status"]>("All");
@@ -55,15 +55,17 @@ export default function AdminPage() {
   const [accent, setAccent] = useState<Product["accent"]>("maroon");
   const [benefit, setBenefit] = useState("");
   const [ingredientsInput, setIngredientsInput] = useState("");
+  const [howToUse, setHowToUse] = useState("");
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [addingProduct, setAddingProduct] = useState(false);
   const [uploadingProductId, setUploadingProductId] = useState<string | null>(null);
-const [howToUse, setHowToUse] = useState("");
+
   // Offers & Landing Page Settings State
   const [draftSettings, setDraftSettings] = useState<StoreSettings>(settings);
   const [newOfferTitle, setNewOfferTitle] = useState("");
   const [newOfferSubtitle, setNewOfferSubtitle] = useState("");
+  const [uploadingLogo, setUploadingLogo] = useState(false);
   const [uploadingHero, setUploadingHero] = useState(false);
   const [savingSettings, setSavingSettings] = useState(false);
   const [settingsSavedMsg, setSettingsSavedMsg] = useState(false);
@@ -74,30 +76,22 @@ const [howToUse, setHowToUse] = useState("");
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
-      if (session) {
+      const userEmail = session?.user?.email?.toLowerCase() || "";
+      if (session && ADMIN_EMAIL && userEmail === ADMIN_EMAIL) {
         setIsAuthenticated(true);
         fetchAdminOrders();
+        setCheckingSession(false);
+      } else if (session) {
+        router.replace("/");
+      } else {
+        router.replace("/login");
       }
-      setCheckingSession(false);
     });
-  }, []);
-
-  const handleLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setAuthError("");
-    setSigningIn(true);
-    const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
-    if (error) setAuthError(error.message);
-    else {
-      setIsAuthenticated(true);
-      await fetchAdminOrders();
-    }
-    setSigningIn(false);
-  };
+  }, [router]);
 
   const handleSignOut = async () => {
     await supabase.auth.signOut();
-    setIsAuthenticated(false);
+    router.replace("/login");
   };
 
   const openCustomerConfirmationWhatsApp = (order: WhatsAppOrder) => {
@@ -165,6 +159,7 @@ const [howToUse, setHowToUse] = useState("");
     setPrice("");
     setBenefit("");
     setIngredientsInput("");
+    setHowToUse("");
     setImageFile(null);
     setImagePreview(null);
     setAddingProduct(false);
@@ -178,6 +173,17 @@ const [howToUse, setHowToUse] = useState("");
       await updateProduct(productId, { image: uploadedUrl });
     }
     setUploadingProductId(null);
+  };
+
+  const handleLogoImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingLogo(true);
+    const uploadedUrl = await uploadStoreImage(file, "branding");
+    if (uploadedUrl) {
+      setDraftSettings((prev) => ({ ...prev, logoUrl: uploadedUrl }));
+    }
+    setUploadingLogo(false);
   };
 
   const handleHeroImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -227,56 +233,10 @@ const [howToUse, setHowToUse] = useState("");
     setTimeout(() => setSettingsSavedMsg(false), 3000);
   };
 
-  if (checkingSession) {
+  if (checkingSession || !isAuthenticated) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#FAF5ED] text-[#3A1215]">
         <Loader2 className="w-6 h-6 animate-spin" />
-      </div>
-    );
-  }
-
-  if (!isAuthenticated) {
-    return (
-      <div className="min-h-screen flex items-center justify-center px-4 bg-[#FAF5ED]">
-        <form
-          onSubmit={handleLogin}
-          className="w-full max-w-sm bg-white border border-[#E5DDD0] rounded-2xl p-8 space-y-4 shadow-sm"
-        >
-          <div className="text-center">
-            <span className="font-serif text-3xl text-[#C59B4B] font-semibold lowercase">aanya</span>
-            <h1 className="font-serif text-xl font-semibold text-[#3A1215] mt-1">Admin Portal</h1>
-            <p className="text-xs text-[#1E1412]/60 mt-1">Sign in to manage orders, products & offers</p>
-          </div>
-          {authError && (
-            <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">{authError}</div>
-          )}
-          <input
-            type="email"
-            required
-            placeholder="Admin Email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            className="w-full border border-[#E5DDD0] rounded-lg px-3.5 py-2.5 text-sm"
-          />
-          <input
-            type="password"
-            required
-            placeholder="Password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            className="w-full border border-[#E5DDD0] rounded-lg px-3.5 py-2.5 text-sm"
-          />
-          <button
-            type="submit"
-            disabled={signingIn}
-            className="w-full py-2.5 rounded-lg bg-[#3A1215] text-white text-sm font-semibold hover:bg-[#290c0e] disabled:opacity-60"
-          >
-            {signingIn ? "Signing In..." : "Sign In"}
-          </button>
-          <Link href="/" className="block text-center text-xs text-[#1E1412]/60 hover:text-[#3A1215]">
-            ← Back to Storefront
-          </Link>
-        </form>
       </div>
     );
   }
@@ -504,8 +464,13 @@ const [howToUse, setHowToUse] = useState("");
                 onChange={(e) => setIngredientsInput(e.target.value)}
                 className="w-full border border-[#E5DDD0] rounded-lg px-3 py-2 text-sm"
               />
-
-              <textarea placeholder="How To Use instructions..." value={howToUse} onChange={(e) => setHowToUse(e.target.value)} className="w-full border border-[#E5DDD0] rounded-lg px-3 py-2 text-sm" />
+              <textarea
+                rows={3}
+                placeholder="How To Use instructions..."
+                value={howToUse}
+                onChange={(e) => setHowToUse(e.target.value)}
+                className="w-full border border-[#E5DDD0] rounded-lg px-3 py-2 text-sm"
+              />
               <button
                 type="submit"
                 disabled={addingProduct}
@@ -576,8 +541,50 @@ const [howToUse, setHowToUse] = useState("");
         {activeTab === "offers" && (
           <form onSubmit={handleSaveSettings} className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <div className="bg-white p-6 rounded-xl border border-[#E5DDD0] space-y-4 h-fit">
-              <h2 className="font-serif text-lg font-semibold text-[#3A1215]">Landing Page, Location & WhatsApp</h2>
+              <h2 className="font-serif text-lg font-semibold text-[#3A1215]">
+                Brand Logo, Landing Page & Location
+              </h2>
 
+              {/* Brand Logo Uploader */}
+              <div>
+                <label className="block text-xs font-semibold mb-1.5">Brand Logo (Navbar & Footer)</label>
+                <div className="bg-[#FAF5ED] border border-[#E5DDD0] rounded-xl p-4 flex flex-col items-center gap-3">
+                  {draftSettings.logoUrl ? (
+                    <img
+                      src={draftSettings.logoUrl}
+                      alt="Brand Logo Preview"
+                      className="max-h-20 object-contain rounded-lg"
+                    />
+                  ) : (
+                    <span className="font-serif text-2xl text-[#C59B4B] font-semibold lowercase">
+                      ✿ aanya (Default Text Logo)
+                    </span>
+                  )}
+                  <div className="flex items-center gap-2">
+                    <label className="cursor-pointer inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-white border border-[#C59B4B] text-xs font-semibold text-[#3A1215] hover:bg-[#FAF5ED]">
+                      {uploadingLogo ? <Loader2 className="w-4 h-4 animate-spin" /> : <ImagePlus className="w-4 h-4" />}
+                      {uploadingLogo ? "Uploading Logo..." : "Upload Logo (PNG/SVG)"}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={handleLogoImageUpload}
+                        className="hidden"
+                      />
+                    </label>
+                    {draftSettings.logoUrl && (
+                      <button
+                        type="button"
+                        onClick={() => setDraftSettings((prev) => ({ ...prev, logoUrl: "" }))}
+                        className="px-3 py-2 rounded-lg border border-red-200 text-red-600 text-xs font-medium hover:bg-red-50"
+                      >
+                        Reset
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Hero Image Uploader */}
               <div>
                 <label className="block text-xs font-semibold mb-1.5">Front Landing Page Hero Photo</label>
                 <div className="bg-[#FAF5ED] border border-[#E5DDD0] rounded-xl p-4 flex flex-col items-center gap-3">
