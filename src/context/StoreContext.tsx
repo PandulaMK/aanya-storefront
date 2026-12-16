@@ -47,11 +47,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const [{ data: prodData }, { data: setData }] = await Promise.all([
         supabase.from("products").select("*").order("created_at", { ascending: true }),
         supabase.from("store_settings").select("*").eq("id", 1).single(),
-        
       ]);
 
       if (prodData && prodData.length > 0) {
-        setProducts(prodData as Product[]);
+        setProducts(
+          prodData.map((row) => ({
+            ...row,
+            howToUse: row.how_to_use ?? row.howToUse,
+          })) as Product[]
+        );
       }
 
       if (setData) {
@@ -193,38 +197,56 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   };
 
   const addProduct = async (product: Omit<Product, "id">) => {
+    const { howToUse, ...rest } = product;
+    const payload = {
+      ...rest,
+      ...(howToUse ? { how_to_use: howToUse } : {}),
+    };
+
     const { data, error } = await supabase
       .from("products")
-      .insert(product)
+      .insert(payload)
       .select()
       .single();
 
     if (error) {
-      console.error("Add product error:", error.message);
+      alert(`Failed to add product: ${error.message}`);
       return;
     }
 
     if (data) {
-      setProducts((prev) => [...prev, data as Product]);
+      const formatted: Product = {
+        ...(data as Product),
+        howToUse: data.how_to_use,
+      };
+      setProducts((prev) => [...prev, formatted]);
+      showToast(`Added ${formatted.name} to storefront`);
     }
   };
 
   const updateProduct = async (id: string, updates: Partial<Product>) => {
-    const { error } = await supabase.from("products").update(updates).eq("id", id);
+    const { howToUse, ...rest } = updates;
+    const payload: Record<string, unknown> = { ...rest };
+    if (howToUse !== undefined) {
+      payload.how_to_use = howToUse;
+    }
+
+    const { error } = await supabase.from("products").update(payload).eq("id", id);
 
     if (error) {
-      console.error("Update product error:", error.message);
+      alert(`Failed to update product: ${error.message}`);
       return;
     }
 
     setProducts((prev) => prev.map((p) => (p.id === id ? { ...p, ...updates } : p)));
+    showToast("Product updated");
   };
 
   const deleteProduct = async (id: string) => {
     const { error } = await supabase.from("products").delete().eq("id", id);
 
     if (error) {
-      console.error("Delete product error:", error.message);
+      alert(`Failed to delete product: ${error.message}`);
       return;
     }
 

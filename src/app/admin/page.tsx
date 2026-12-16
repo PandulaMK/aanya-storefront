@@ -9,10 +9,12 @@ import {
   ImagePlus,
   Loader2,
   MessageCircle,
+  Pencil,
   Plus,
   RefreshCw,
   Trash2,
   Upload,
+  X,
 } from "lucide-react";
 import { useStore } from "@/context/StoreContext";
 import { Product, PromoOffer, StoreSettings, WhatsAppOrder } from "@/data/initialData";
@@ -60,6 +62,29 @@ export default function AdminPage() {
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [addingProduct, setAddingProduct] = useState(false);
   const [uploadingProductId, setUploadingProductId] = useState<string | null>(null);
+
+  // Edit Existing Product State
+  const [editingProductId, setEditingProductId] = useState<string | null>(null);
+  const [editForm, setEditForm] = useState<{
+    name: string;
+    size: string;
+    price: string;
+    category: "Skincare" | "Haircare";
+    accent: Product["accent"];
+    benefit: string;
+    ingredientsInput: string;
+    howToUse: string;
+  }>({
+    name: "",
+    size: "",
+    price: "",
+    category: "Skincare",
+    accent: "maroon",
+    benefit: "",
+    ingredientsInput: "",
+    howToUse: "",
+  });
+  const [savingEdit, setSavingEdit] = useState(false);
 
   // Offers & Landing Page Settings State
   const [draftSettings, setDraftSettings] = useState<StoreSettings>(settings);
@@ -163,6 +188,44 @@ export default function AdminPage() {
     setImageFile(null);
     setImagePreview(null);
     setAddingProduct(false);
+  };
+
+  const startEditingProduct = (p: Product) => {
+    setEditingProductId(p.id);
+    setEditForm({
+      name: p.name,
+      size: p.size,
+      price: String(p.price),
+      category: p.category,
+      accent: p.accent,
+      benefit: p.benefit || "",
+      ingredientsInput: (p.ingredients || []).join(", "),
+      howToUse: p.howToUse || "",
+    });
+  };
+
+  const handleSaveProductEdit = async (e: React.FormEvent, productId: string) => {
+    e.preventDefault();
+    setSavingEdit(true);
+
+    const parsedIngredients = editForm.ingredientsInput
+      .split(",")
+      .map((i) => i.trim())
+      .filter(Boolean);
+
+    await updateProduct(productId, {
+      name: editForm.name.trim(),
+      size: editForm.size.trim(),
+      price: Number(editForm.price),
+      category: editForm.category,
+      accent: editForm.accent,
+      benefit: editForm.benefit.trim() || "99% Natural Herbal Care",
+      ingredients: parsedIngredients.length > 0 ? parsedIngredients : ["Ayurvedic Herbal Extracts"],
+      howToUse: editForm.howToUse.trim(),
+    });
+
+    setSavingEdit(false);
+    setEditingProductId(null);
   };
 
   const handleReplaceExistingProductImage = async (productId: string, file?: File) => {
@@ -485,52 +548,159 @@ export default function AdminPage() {
               {products.map((p) => (
                 <div
                   key={p.id}
-                  className="bg-white p-4 rounded-xl border border-[#E5DDD0] flex items-center justify-between gap-4"
+                  className="bg-white p-4 rounded-xl border border-[#E5DDD0] space-y-3"
                 >
-                  <div className="flex items-center gap-3.5">
-                    <img
-                      src={p.image}
-                      alt={p.name}
-                      className="w-14 h-14 rounded-lg object-contain bg-[#FAF5ED] border border-[#E5DDD0] p-1"
-                      onError={(e) => {
-                        (e.currentTarget as HTMLImageElement).src =
-                          "https://placehold.co/100x100/FAF5ED/3A1215?text=Aanya";
-                      }}
-                    />
-                    <div>
-                      <p className="text-sm font-semibold">
-                        {p.name} ({p.size})
-                      </p>
-                      <p className="text-xs text-[#1E1412]/60">
-                        {p.category} • Rs. {p.price.toLocaleString()}/- • {p.benefit}
-                      </p>
+                  <div className="flex items-center justify-between gap-4">
+                    <div className="flex items-center gap-3.5">
+                      <img
+                        src={p.image}
+                        alt={p.name}
+                        className="w-14 h-14 rounded-lg object-contain bg-[#FAF5ED] border border-[#E5DDD0] p-1"
+                        onError={(e) => {
+                          (e.currentTarget as HTMLImageElement).src =
+                            "https://placehold.co/100x100/FAF5ED/3A1215?text=Aanya";
+                        }}
+                      />
+                      <div>
+                        <p className="text-sm font-semibold">
+                          {p.name} ({p.size})
+                        </p>
+                        <p className="text-xs text-[#1E1412]/60">
+                          {p.category} • Rs. {p.price.toLocaleString()}/- • {p.benefit}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          editingProductId === p.id ? setEditingProductId(null) : startEditingProduct(p)
+                        }
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#E5DDD0] hover:border-[#C59B4B] text-xs font-medium text-[#3A1215]"
+                      >
+                        {editingProductId === p.id ? (
+                          <>
+                            <X className="w-3.5 h-3.5" /> Close
+                          </>
+                        ) : (
+                          <>
+                            <Pencil className="w-3.5 h-3.5" /> Edit
+                          </>
+                        )}
+                      </button>
+
+                      <label className="cursor-pointer inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#E5DDD0] hover:border-[#C59B4B] text-xs font-medium text-[#3A1215]">
+                        {uploadingProductId === p.id ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Upload className="w-3.5 h-3.5" />
+                        )}
+                        Photo
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(e) => handleReplaceExistingProductImage(p.id, e.target.files?.[0])}
+                        />
+                      </label>
+
+                      <button
+                        type="button"
+                        onClick={() => deleteProduct(p.id)}
+                        className="p-2 text-red-600 hover:bg-red-50 rounded-lg"
+                        aria-label="Delete product"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2">
-                    <label className="cursor-pointer inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#E5DDD0] hover:border-[#C59B4B] text-xs font-medium text-[#3A1215]">
-                      {uploadingProductId === p.id ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      ) : (
-                        <Upload className="w-3.5 h-3.5" />
-                      )}
-                      Photo
-                      <input
-                        type="file"
-                        accept="image/*"
-                        className="hidden"
-                        onChange={(e) => handleReplaceExistingProductImage(p.id, e.target.files?.[0])}
-                      />
-                    </label>
-
-                    <button
-                      onClick={() => deleteProduct(p.id)}
-                      className="p-2 text-red-600 hover:bg-red-50 rounded-lg"
-                      aria-label="Delete product"
+                  {editingProductId === p.id && (
+                    <form
+                      onSubmit={(e) => handleSaveProductEdit(e, p.id)}
+                      className="pt-3 border-t border-[#E5DDD0] grid grid-cols-1 sm:grid-cols-2 gap-2.5"
                     >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
+                      <input
+                        required
+                        placeholder="Product Name"
+                        value={editForm.name}
+                        onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
+                        className="sm:col-span-2 border border-[#E5DDD0] rounded-lg px-3 py-2 text-sm"
+                      />
+                      <input
+                        required
+                        placeholder="Size (e.g. 200ml)"
+                        value={editForm.size}
+                        onChange={(e) => setEditForm({ ...editForm, size: e.target.value })}
+                        className="border border-[#E5DDD0] rounded-lg px-3 py-2 text-sm"
+                      />
+                      <input
+                        required
+                        type="number"
+                        placeholder="Price (Rs.)"
+                        value={editForm.price}
+                        onChange={(e) => setEditForm({ ...editForm, price: e.target.value })}
+                        className="border border-[#E5DDD0] rounded-lg px-3 py-2 text-sm"
+                      />
+                      <select
+                        value={editForm.category}
+                        onChange={(e) =>
+                          setEditForm({ ...editForm, category: e.target.value as "Skincare" | "Haircare" })
+                        }
+                        className="border border-[#E5DDD0] rounded-lg px-3 py-2 text-sm"
+                      >
+                        <option value="Skincare">Skincare</option>
+                        <option value="Haircare">Haircare</option>
+                      </select>
+                      <select
+                        value={editForm.accent}
+                        onChange={(e) =>
+                          setEditForm({ ...editForm, accent: e.target.value as Product["accent"] })
+                        }
+                        className="border border-[#E5DDD0] rounded-lg px-3 py-2 text-sm"
+                      >
+                        <option value="maroon">Maroon Button</option>
+                        <option value="sage">Forest Sage Button</option>
+                        <option value="clitoria">Clitoria Blue Button</option>
+                      </select>
+                      <input
+                        placeholder="Short Benefit Tagline"
+                        value={editForm.benefit}
+                        onChange={(e) => setEditForm({ ...editForm, benefit: e.target.value })}
+                        className="sm:col-span-2 border border-[#E5DDD0] rounded-lg px-3 py-2 text-sm"
+                      />
+                      <input
+                        placeholder="Key Ingredients (comma separated)"
+                        value={editForm.ingredientsInput}
+                        onChange={(e) => setEditForm({ ...editForm, ingredientsInput: e.target.value })}
+                        className="sm:col-span-2 border border-[#E5DDD0] rounded-lg px-3 py-2 text-sm"
+                      />
+                      <textarea
+                        rows={2}
+                        placeholder="How To Use instructions..."
+                        value={editForm.howToUse}
+                        onChange={(e) => setEditForm({ ...editForm, howToUse: e.target.value })}
+                        className="sm:col-span-2 border border-[#E5DDD0] rounded-lg px-3 py-2 text-sm"
+                      />
+                      <div className="sm:col-span-2 flex justify-end gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => setEditingProductId(null)}
+                          className="px-3.5 py-2 rounded-lg border border-[#E5DDD0] text-xs font-medium"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="submit"
+                          disabled={savingEdit}
+                          className="px-4 py-2 rounded-lg bg-[#205238] hover:bg-[#173d29] text-white text-xs font-semibold disabled:opacity-60"
+                        >
+                          {savingEdit ? "Saving..." : "Save Changes"}
+                        </button>
+                      </div>
+                    </form>
+                  )}
                 </div>
               ))}
             </div>
