@@ -7,6 +7,8 @@ export interface Product {
   accent: "maroon" | "sage" | "clitoria";
   rating: string;
   benefit: string;
+  description?: string;
+  howToUse?: string;
   ingredients: string[];
   bestseller: boolean;
   image: string;

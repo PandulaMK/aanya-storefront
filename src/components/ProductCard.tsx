@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { Star, Sparkles, Minus, Plus, Check } from "lucide-react";
 import { Product } from "@/data/initialData";
@@ -24,18 +25,20 @@ export default function ProductCard({ product }: { product: Product }) {
   };
 
   return (
-    <div className="bg-white border border-[#E5DDD0] rounded-xl p-4 flex flex-col justify-between transition-all hover:shadow-md">
+    <div className="bg-white border border-[#E5DDD0] rounded-xl p-4 flex flex-col justify-between transition-all hover:shadow-md group">
       <div>
         <div className="relative aspect-square rounded-lg bg-[#FAF5ED] border border-[#E5DDD0]/60 mb-4 overflow-hidden flex items-center justify-center p-4">
-          <img
-            src={product.image}
-            alt={product.name}
-            className="object-contain h-full w-full"
-            onError={(e) => {
-              (e.currentTarget as HTMLImageElement).src =
-                "https://placehold.co/400x400/FAF5ED/3A1215?text=Aanya+Herbal";
-            }}
-          />
+          <Link href={`/product/${product.id}`} className="w-full h-full flex items-center justify-center">
+            <img
+              src={product.image}
+              alt={product.name}
+              className="object-contain h-full w-full transition-transform duration-300 group-hover:scale-105"
+              onError={(e) => {
+                (e.currentTarget as HTMLImageElement).src =
+                  "https://placehold.co/400x400/FAF5ED/3A1215?text=Aanya+Herbal";
+              }}
+            />
+          </Link>
           <button
             onClick={() => setShowInci(!showInci)}
             className="absolute top-2.5 right-2.5 bg-white/90 backdrop-blur border border-[#E5DDD0] text-[11px] font-medium px-2.5 py-1 rounded-full text-[#3A1215] hover:border-[#C59B4B]"
@@ -52,8 +55,8 @@ export default function ProductCard({ product }: { product: Product }) {
             <p className="text-[#1E1412]/80 leading-relaxed">{product.ingredients.join(" • ")}</p>
           </div>
         ) : (
-          <>
-            <h3 className="font-semibold text-sm text-[#1E1412] leading-snug">
+          <Link href={`/product/${product.id}`} className="block">
+            <h3 className="font-semibold text-sm text-[#1E1412] group-hover:text-[#3A1215] leading-snug">
               {product.name} <span className="text-[#1E1412]/60 font-normal">({product.size})</span>
             </h3>
             <p className="font-bold text-sm text-[#3A1215] mt-1">
@@ -64,11 +67,10 @@ export default function ProductCard({ product }: { product: Product }) {
               <span className="font-semibold text-[#1E1412]">{product.rating}</span>
               <span className="truncate">{product.benefit}</span>
             </div>
-          </>
+          </Link>
         )}
       </div>
 
-      {/* Inline Quantity Selector or Add to Cart Button */}
       <div className="mt-4">
         {selectingQty ? (
           <div className="flex items-center gap-2">
@@ -77,7 +79,6 @@ export default function ProductCard({ product }: { product: Product }) {
                 type="button"
                 onClick={() => setQty((q) => Math.max(1, q - 1))}
                 className="p-0.5 text-[#3A1215] hover:opacity-70"
-                aria-label="Decrease quantity"
               >
                 <Minus className="w-3.5 h-3.5" />
               </button>
@@ -86,7 +87,6 @@ export default function ProductCard({ product }: { product: Product }) {
                 type="button"
                 onClick={() => setQty((q) => q + 1)}
                 className="p-0.5 text-[#3A1215] hover:opacity-70"
-                aria-label="Increase quantity"
               >
                 <Plus className="w-3.5 h-3.5" />
               </button>

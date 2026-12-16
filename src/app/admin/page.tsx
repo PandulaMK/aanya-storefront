@@ -59,7 +59,7 @@ export default function AdminPage() {
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [addingProduct, setAddingProduct] = useState(false);
   const [uploadingProductId, setUploadingProductId] = useState<string | null>(null);
-
+const [howToUse, setHowToUse] = useState("");
   // Offers & Landing Page Settings State
   const [draftSettings, setDraftSettings] = useState<StoreSettings>(settings);
   const [newOfferTitle, setNewOfferTitle] = useState("");
@@ -156,6 +156,7 @@ export default function AdminPage() {
       rating: "5.0",
       benefit: benefit.trim() || "99% Natural Herbal Care",
       ingredients: parsedIngredients.length > 0 ? parsedIngredients : ["Ayurvedic Herbal Extracts"],
+      howToUse: howToUse.trim() || undefined,
       bestseller: true,
       image: finalImageUrl,
     });
@@ -503,6 +504,8 @@ export default function AdminPage() {
                 onChange={(e) => setIngredientsInput(e.target.value)}
                 className="w-full border border-[#E5DDD0] rounded-lg px-3 py-2 text-sm"
               />
+
+              <textarea placeholder="How To Use instructions..." value={howToUse} onChange={(e) => setHowToUse(e.target.value)} className="w-full border border-[#E5DDD0] rounded-lg px-3 py-2 text-sm" />
               <button
                 type="submit"
                 disabled={addingProduct}
